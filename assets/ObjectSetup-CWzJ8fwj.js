@@ -1,4 +1,4 @@
-import{KitchenModels,KitchenInfo,r as c,j as a,C as w,S as u,I as h,A as y,B as d,ao as C,a0 as f,O as g,a as N}from"./index-CdwlDJHr.js";import{S as T}from"./Fabricator-BcPAzV99.js";function ZoneEditor({room,items,busy,save}){
+import{KitchenModels as kitchenList,KitchenInfo,r as c,j as a,C as w,S as u,I as h,A as y,B as d,ao as C,a0 as f,O as g,a as N}from"./index-CdwlDJHr.js";import{S as T}from"./Fabricator-BcPAzV99.js";function ZoneEditor({room,items,busy,save}){
  const initial=[...new Map(items.filter(i=>i.zone_id).map(i=>[i.zone_id,{id:i.zone_id,label:i.zone_label}])).values()];
  const original=room.zoneTitle?"common":initial.length?"group":"single";
  const [mode,setMode]=c.useState(original),[name,setName]=c.useState(room.zoneTitle||room.label);
@@ -32,7 +32,7 @@ import{KitchenModels,KitchenInfo,r as c,j as a,C as w,S as u,I as h,A as y,B as 
  initial.map(z=>a.jsxs("div",{className:"space-y-1 break-words border-t border-surface-200 pt-2",children:[a.jsx("strong",{children:z.label}),a.jsx("p",{className:"text-sm",children:items.filter(i=>i.zone_id===z.id).map(i=>i.label).join(" · ")}),a.jsx(C,{object:z,kind:"zone"})]},z.id))]})
 }
 function A({expanded:v=!1,session:n}){const[o,S]=c.useState(),b=(o==null?void 0:o.rooms.map(e=>({value:e.id,label:e.label})))??[],[q,k]=c.useState([]),[l,m]=c.useState("container"),[i,p]=c.useState(!1),[j,x]=c.useState("");
-const device=KitchenModels.find(row=>l==="kitchen-"+row.code);
+const KitchenModels=[...kitchenList,{"code":"frame","label":"Монтажный каркас","capacity":8,"kw":0,"description":"Откройте каркас, положите детали по чертежу и возьмите ремкомплект в руку.","parts":[]}];const device=KitchenModels.find(row=>l==="kitchen-"+row.code);
 const [selected, selectRoom] = c.useState("");
 const groups = new Map(b.map(({value}) => [value, []]));
 const unassigned = [];
