@@ -39,6 +39,54 @@ import{KitchenModels,KitchenInfo,IdFace,c as le,r as l,j as e,p as we,_ as De,m 
  }
  expand(goal,count,[goal]);return {todo,missing}
 }
+function KitchenChallenge({job,machine,busy,blocked,title,advance}){
+ const [mode,setMode]=l.useState("idle"),[answer,setAnswer]=l.useState(""),needle=l.useRef(null);
+ const target=job.rev.slice(0,8).match(/../g).map(hex=>parseInt(hex,16)%3);
+ const heat=["stove","grill","fryer","microwave","candy","fridge"].includes(machine.type);
+ const moves=machine.type==="sink"?["Промыть","Встряхнуть","Слить"]:job.code==="dough"?["Сложить","Прижать","Повернуть"]:machine.type==="processor"?["Смешать","Взбить","Измельчить"]:["Нарезать","Собрать","Перевернуть"];
+ const step=answer.length,hits=target.filter((n,i)=>String(n)===answer[i]).length;
+ l.useEffect(()=>{
+   if(mode!=="preview")return;
+   const timer=setTimeout(()=>setMode("play"),3500);
+   return ()=>clearTimeout(timer)
+ },[mode]);
+ l.useEffect(()=>{
+   if(!heat||mode!=="play"||step===4)return;
+   let frame;
+   const start=performance.now();
+   function draw(now){
+     if(!needle.current)return;
+     const pos=1-Math.abs(1-((now-start)/1500)%2);
+     needle.current.style.left=(pos*100)+"%";
+     frame=requestAnimationFrame(draw)
+   }
+   frame=requestAnimationFrame(draw);
+   return ()=>cancelAnimationFrame(frame)
+ },[step,mode,heat]);
+ const button=(label,fn,disabled=false)=>e.jsx(k,{size:"sm",type:"button",disabled:busy||disabled,onClick:fn,children:label},label);
+ const row="flex flex-wrap gap-2";
+ if(mode==="idle")return e.jsxs("div",{className:row,children:[
+   button(heat?"Поймать температуру":"Повторить движения",()=>setMode(heat?"play":"preview"),!machine.powered),
+   button(title,()=>advance(),blocked),
+   e.jsx("p",{className:"text-xs",children:"Испытание по желанию. Без него оценка этапа нейтральная. Отличное блюдо даёт на 25% больше сытости, неудачное — на 25% меньше."})
+ ]});
+ if(mode==="preview")return e.jsxs("div",{role:"status",children:["Запомните порядок",e.jsx("p",{className:"font-bold",children:target.map(i=>moves[i]).join(" → ")})]});
+ if(step===4)return e.jsxs("div",{className:"space-y-2",children:[
+   e.jsx("p",{role:"status",children:"Попаданий "+hits+" из 4 · "+(hits===4?"отлично":hits===3?"обычно":"неудачно")}),
+   button(title,()=>advance(answer),blocked)
+ ]});
+ return e.jsxs("div",{className:"space-y-2",children:[
+   e.jsx("p",{children:(step+1)+" из 4 · "+(heat?"Остановите метку в зелёной зоне":"Повторите порядок")}),
+   heat?e.jsxs(e.Fragment,{children:[
+     e.jsxs("div",{style:{height:28,position:"relative",background:"#334155",overflow:"hidden",borderRadius:8},children:[
+       e.jsx("div",{style:{position:"absolute",height:"100%",width:"33.3333%",left:target[step]*100/3+"%",background:"#059669"}}),
+       e.jsx("div",{ref:needle,style:{position:"absolute",top:0,height:"100%",width:5,background:"white",left:"0%",transform:"translateX(-50%)"}},step)
+     ]}),
+     button("Стоп",()=>setAnswer(answer+Math.min(2,Math.floor(parseFloat(needle.current.style.left)*3/100))))
+   ]}):e.jsx("div",{className:row,children:moves.map((label,i)=>button(label,()=>setAnswer(answer+i)))}),
+   e.jsx("p",{children:answer.split("").map((a,i)=>heat?(+a===target[i]?"✓":"×"):moves[+a]).join(" · ")})
+ ]})
+}
 function Cookbook({session,zone,anchor,refresh,visit,visible}){
  const [show,toggle]=l.useState(false),[book,update]=l.useState(null),[busy,lock]=l.useState(false),
  [error,fail]=l.useState(""),[note,report]=l.useState(""),[query,search]=l.useState(""),[tab,filter]=l.useState("Все"),
@@ -70,7 +118,7 @@ function Cookbook({session,zone,anchor,refresh,visit,visible}){
     if(action==="fill_water")report("Бутылка воды в руке");
     if(action==="cook"){
      const where=book.machines.find(m=>m.id===reply.machine);
-     report(reply.finished?(where?.type==="sink"?"Промытый рис в руке":"Готово · "+where?.label+". Блюдо лежит внутри."):"Этап запущен · "+where?.label);
+     report(reply.finished?(reply.quality>0?"Отлично! ":reply.quality<0?"Неудачно. ":"")+(where?.type==="sink"?"Промытый рис в руке":"Готово · "+where?.label+". Блюдо лежит внутри."):"Этап запущен · "+where?.label);
     }
     await refresh()
   }catch(err){fail(K(err,"Не удалось выполнить действие"))}
@@ -103,8 +151,8 @@ function Cookbook({session,zone,anchor,refresh,visit,visible}){
   const seconds=Math.max(0,Math.ceil((job.until-now)/1000));
   return e.jsxs("div",{className:panel,children:[
    e.jsx("strong",{children:food.label+" × "+job.count*food.yield}),
-   e.jsx("p",{children:machine.label+" · Этап "+job.stage+" из "+food.steps.length}),
-   btn(!machine.powered?"Нет питания":seconds?"Осталось "+seconds+" с":next?"Далее · "+name(next):"Завершить приготовление",()=>act("cook",{op:"next",id:job.id,rev:job.rev}),!machine.powered||seconds>0||!!next&&!free(next),true)
+   e.jsx("p",{children:machine.label+" · Этап "+job.stage+" из "+food.steps.length+(job.score>0?" · выше нормы":job.score<0?" · ниже нормы":"")}),
+   e.jsx(KitchenChallenge,{job,machine,busy,title:!machine.powered?"Нет питания":seconds?"Осталось "+seconds+" с":next?"Далее · "+name(next):"Завершить приготовление",advance:play=>act("cook",{op:"next",id:job.id,rev:job.rev,...(play?{play}:{})}),blocked:!machine.powered||seconds>0||!!next&&!free(next)},job.rev)
   ]},job.id)
  }
 
