@@ -599,6 +599,7 @@ function MutationSettings({session,participant,character}){
  t&&h("p",null,t.kind," · ",t.note),
  t&&btn(t.active?"Снять мутацию":"Выдать мутацию",()=>act("grant",{code:t.code,enabled:!t.active})),
  btn("Случайная мутация",()=>{if(window.confirm("Выдать персонажу случайную мутацию?"))act("event")}),
+ btn("Аномалия в комнате",()=>{if(window.confirm("Случайный персонаж в комнате выбранного игрока получит случайную мутацию. Запустить событие?"))act("anomaly")}),
  btn(data[0]?.cuffed?"Снять наручники":"Надеть наручники",()=>act("cuffs",{enabled:!data[0]?.cuffed})),
  h("p",null,"Активны · ",data.filter(x=>x.active).map(x=>x.title).join(", ")||"нет")
  ):h(w.Fragment,null,
