@@ -518,6 +518,14 @@ function AgentGoalNote({goal}){
 }
 function Xp({mission:e,busy:t,submit:r,review:n}){const s=e.goals.filter(i=>i.status==="done").length;return a.jsxs("div",{className:"space-y-3 rounded-xl border border-indigo-800 bg-slate-950 p-4 text-slate-100",children:[a.jsxs("div",{className:"flex items-center justify-between gap-2 text-sm text-indigo-200",children:[a.jsxs("span",{className:"flex items-center gap-2",children:[a.jsx(np,{size:15}),e.antagonist?"Антагонист":"Тайная роль"]}),a.jsxs("span",{children:["Цели · ",s,"/",e.goals.length]})]}),a.jsx("h3",{className:"break-words text-lg font-bold",children:e.title}),a.jsx("ol",{className:"divide-y divide-slate-700 border-t border-slate-700",children:e.goals.map((i,o)=>a.jsxs("li",{className:"space-y-2 py-3 last:pb-0",children:[a.jsxs("p",{className:"break-words text-sm",children:[o+1,". ",i.text]}),i.rule?a.jsx(AgentGoalNote,{goal:i}):i.status==="done"?a.jsx("p",{className:"text-sm text-emerald-300",children:"Подтверждено"}):i.status==="pending"?n?a.jsxs("div",{className:"flex flex-wrap gap-2",children:[a.jsx(N,{size:"sm",disabled:t,onClick:()=>n("confirm",o),children:"Подтвердить"}),a.jsx(N,{size:"sm",variant:"secondary",disabled:t,onClick:()=>n("return",o),children:"Вернуть"})]}):a.jsx("p",{className:"text-sm text-amber-300",children:"На проверке у ведущего"}):r&&a.jsx(N,{size:"sm",disabled:t,onClick:()=>r(o),children:"Сообщить о выполнении"})]},o))})]})}function SyndicateUplink({wallet,busy,order,notice}){
  const h=w.createElement,[chosen,select]=w.useState(""),[access,setAccess]=w.useState(""),[place,setPlace]=w.useState("");
+ const groups=[
+  ["Бой и маскировка",["agent_blade","agent_suit","agent_visor"]],
+  ["Доступ и саботаж",["reserve_card","agent_fault","law_emulator","cut"]],
+  ["Специальные импланты",["agent_shadow","agent_reflex"]],
+  ["Связь",["jammer","scanner","cell"]]
+ ];
+ const known=groups.flatMap(([,codes])=>codes);
+ groups.push(["Прочее",wallet.stock.filter(row=>!known.includes(row.code)).map(row=>row.code)]);
  const product=wallet.stock.find(row=>row.code===chosen);
  const destination=wallet[place]?place:(wallet.hands?"hands":"pockets");
  const allowed=product&&product.price<=wallet.credits&&wallet[destination]>0&&(!product.options||product.options.includes(access));
@@ -535,7 +543,10 @@ function Xp({mission:e,busy:t,submit:r,review:n}){const s=e.goals.filter(i=>i.st
   h("p",{className:"text-xs text-slate-300"},"Телекристаллы действуют до конца раунда. Заказ сразу попадает в инвентарь."),
   notice&&h("p",{role:"status",className:"text-teal-400"},notice),
   h("label",{className:"block"},"Снаряжение",h("select",{className:field,value:chosen,disabled:busy,onChange:ev=>{select(ev.target.value);setAccess("");setPlace("")}},
-   h("option",{value:""},"Выберите предмет"),wallet.stock.map(row=>h("option",{value:row.code,key:row.code},row.label+" · "+row.price+" ТК")))),
+   h("option",{value:""},"Выберите предмет"),groups.map(([label,codes])=>{
+    const rows=wallet.stock.filter(row=>codes.includes(row.code));
+    return rows.length?h("optgroup",{label,key:label},rows.map(row=>h("option",{value:row.code,key:row.code},row.label+" · "+row.price+" ТК"))):null
+   }))),
   product&&h(w.Fragment,null,
    h("p",{className:"break-words"},product.description),
    product.options&&h("label",{className:"block"},"Доступ карты",h("select",{className:field,value:access,disabled:busy,onChange:ev=>setAccess(ev.target.value)},
