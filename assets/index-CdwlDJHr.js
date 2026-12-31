@@ -414,7 +414,7 @@ Option 2: Install and provide the "ws" package:
  [
   "Связь",
   "Добейтесь отключения связи на мостике и сообщите ведущему.",
-  null
+  "bridge"
  ],
  [
   "Борг",
@@ -449,7 +449,7 @@ Option 2: Install and provide the "ws" package:
  [
   "Захват должности",
   "Добейтесь признания экипажем вас исполняющим обязанности капитана и проведите общий сбор.",
-  null
+  "command"
  ],
  [
   "Подстава",
@@ -457,6 +457,50 @@ Option 2: Install and provide the "ws" package:
   "frame"
  ]
 ];
+const agentAimed=["theft","eliminate","frame"];
+function agentChoices(crew,state){
+ const self=crew.find(p=>p.state===state),station=self?.station;
+ const others=crew.filter(p=>p.state!==state),cards=others.filter(p=>p.hasBadge),reasons={};
+ if(!station){
+  for(const key of ["bridge","law","laser2","sabotage","pockets","theft"])reasons[key]="Обновите список заданий для проверки станции.";
+ }else{
+  if(!station.bridge)reasons.bridge="Не найдено комнаты или зоны со словом «мостик».";
+  if(!station.borg)reasons.law="На станции пока нет собранного борга.";
+  if(!station.laser2)reasons.laser2="Микролазер второго уровня пока не найден.";
+  if(!station.sabotage){
+   reasons.sabotage="Нет включённой медкапсулы, химстанции или фабрикатора.";
+   reasons.frame="Подстава подбирается вместе с саботажем.";
+  }
+  if(!others.some(p=>p.captain))reasons.pockets=self.captain?"Капитан не может осмотреть самого себя.":"Среди других активных персонажей нет капитана.";
+  if(!cards.length)reasons.theft="Именные ID-карты других персонажей не найдены.";
+ }
+ if(self?.captain)reasons.command="Этот персонаж уже капитан.";
+ if(!others.length)for(const key of [...agentAimed,"command"])reasons[key]="Нужен ещё один живой персонаж.";
+ return {others,cards,reasons}
+}
+function suggestAgentGoals(lines,targets,count,choices,random=Math.random){
+ const {others,cards,reasons}=choices;
+ const goals=lines.slice(), marks={...targets};
+ const pool=agentTemplates.filter(([,text,key])=>!goals.includes(text)&&!reasons[key]);
+ const pick=items=>items[Math.floor(random()*items.length)];
+ const assigned=new Set(agentTemplates.filter(([,text])=>goals.includes(text)).map(([, ,key])=>marks[key]).filter(Boolean));
+ while(goals.length<count){
+  const canFrame=agentTemplates.some(([,text,key])=>key==="sabotage"&&goals.includes(text));
+  const usable=pool.filter(([, ,key])=>key!=="frame"||canFrame);
+  if(!usable.length)break;
+  const idea=pick(usable);
+  pool.splice(pool.indexOf(idea),1);
+  const [,text,key]=idea;
+  if(agentAimed.includes(key)){
+   const candidates=key==="theft"?cards:others;
+   const fresh=candidates.filter(p=>!assigned.has(p.state));
+   marks[key]=pick(fresh.length?fresh:candidates).state;
+   assigned.add(marks[key])
+  }
+  goals.push(text)
+ }
+ return {goals,targets:marks}
+};
 function AgentGoalNote({goal}){
  const hint={
   survive:"Игра проверит, жив ли персонаж в конце раунда.",
@@ -536,12 +580,26 @@ function vw({session}){
 }
 function SecretAssignment({target,busy,act,crew=[]}){
  const [targets,setTargets]=w.useState({});
- const options=crew.filter(person=>person.state!==target.state);
+ const choices=agentChoices(crew,target.state),options=choices.others;
+ const [count,setCount]=w.useState(3),[previous,setPrevious]=w.useState(null);
  const h=w.createElement,[agent,setAgent]=w.useState(false),[draft,setDraft]=w.useState(""),[title,setTitle]=w.useState(""),[enemy,setEnemy]=w.useState(false);
  const goals=draft.split("\n").map(x=>x.trim()).filter(Boolean);
  const ideas=agentTemplates;
  const rules=goals.map(line=>ideas.find(([,text])=>text===line)?.[2]);
- const aimed=rules.filter(key=>["theft","eliminate","frame"].includes(key));
+ const aimed=rules.filter(key=>agentAimed.includes(key));
+ const canRepeat=previous&&draft===previous.result;
+ const original=canRepeat?previous.lines:goals;
+ function suggest(){
+  const initial=canRepeat?previous.targets:targets;
+  const result=suggestAgentGoals(original,initial,count,choices);
+  const next=result.goals.join("\n");
+  setPrevious({lines:original,targets:initial,result:next,requested:count});
+  setTargets(result.targets);setDraft(next)
+ }
+ function remove(index){
+  setPrevious(null);
+  setDraft(goals.filter((line,i)=>i!==index).join("\n"))
+ }
  const ready=!agent||aimed.every(key=>options.some(person=>person.state===targets[key]))&&new Set(aimed).size===aimed.length;
  const valid=ready&&goals.length>0&&goals.length<=5&&goals.every(x=>x.length<=240)&&(agent||title.trim());
  function submit(event){
@@ -556,23 +614,39 @@ function SecretAssignment({target,busy,act,crew=[]}){
   agent?h("div",{className:"space-y-2 rounded-xl border border-rose-900 bg-slate-950 p-3 text-sm text-slate-100"},
    h("strong",{className:"text-rose-300"},"Антагонист · личный аплинк"),
    h("p",null,"20 телекристаллов на раунд. При повторном назначении сохраняется остаток. Покупки остаются в игре после отзыва роли."),
-   h("p",null,"Для кражи, устранения и подставы выберите персонажа под списком целей. Если изменить текст шаблона, цель проверит ведущий."),
+   h("div",{className:"flex flex-wrap items-end gap-2"},
+    h("label",{className:"block"},"Всего целей",h("select",{className:field,disabled:busy,value:count,onChange:e=>setCount(Number(e.target.value))},
+     [1,2,3,4,5].map(i=>h("option",{key:i,value:i},i)))),
+    h(N,{type:"button",size:"sm",disabled:busy||original.length>=count,onClick:suggest},canRepeat?"Другой вариант":goals.length?"Дополнить список":"Подобрать цели")),
+   h("p",{className:"text-xs text-slate-300"},"Подбор учитывает экипаж и станцию. Проверьте цели ниже перед назначением."),
+   canRepeat&&h("p",{role:"status"},goals.length<previous.requested?"Подобрано с учётом вашего списка — "+goals.length+" из "+previous.requested+". Остальные можно добавить вручную.":"Подборка готова. Можно изменить цели и персонажей."),
+   Object.keys(choices.reasons).length>0&&h("details",{className:"text-sm text-slate-300"},
+    h("summary",{className:"cursor-pointer py-1"},"Что не вошло в подбор"),
+    h("ul",{className:"space-y-1"},ideas.filter(([, ,key])=>choices.reasons[key]).map(([name,,key])=>
+     h("li",{key},name+" · "+choices.reasons[key])))),
+   h("p",null,"Добавить вручную"),
+   h("p",{className:"text-xs text-slate-300"},"Изменённый текст проверяет ведущий."),
    h("div",{className:"flex flex-wrap gap-2"},ideas.map(([name,line])=>h(N,{key:name,type:"button",variant:"secondary",size:"sm",disabled:busy||goals.length>=5||goals.includes(line),
-    onClick:()=>setDraft([...goals,line].join("\n"))},"+ "+name)))) :
+    onClick:()=>{setPrevious(null);setDraft([...goals,line].join("\n"))}},"+ "+name)))) :
    h(w.Fragment,null,h("label",{className:"block text-sm"},"Тайная роль",h("input",{className:field,value:title,required:true,maxLength:60,onChange:ev=>setTitle(ev.target.value)})),
     h("label",{className:"block text-sm"},h("input",{type:"checkbox",checked:enemy,onChange:ev=>setEnemy(ev.target.checked)})," Антагонист")),
-  h("label",{className:"block text-sm"},"Личные цели · по одной на строку",h("textarea",{value:draft,required:true,rows:4,maxLength:1204,className:field,onChange:ev=>setDraft(ev.target.value)})),
+  h("label",{className:"block text-sm"},"Личные цели · по одной на строку",h("textarea",{value:draft,required:true,rows:4,maxLength:1204,className:field+" w-full",onChange:ev=>{setPrevious(null);setDraft(ev.target.value)}})),
   h("p",{className:"text-xs"},"От 1 до 5 целей, до 240 символов каждая."),
   agent&&goals.length>0&&h("ol",{className:"space-y-1 text-sm text-indigo-200"},goals.map((line,index)=>{
    const rule=rules[index], name=ideas.find(([,text])=>text===line)?.[0]||"Своя цель";
-   const check=!rule||rule==="frame"?"Проверяет ведущий":["survive","laser2","theft","eliminate"].includes(rule)?"Проверка в конце раунда":"Автоматический доклад";
-   return h("li",{key:index,className:"py-1"},(index+1)+". "+name+" · "+check,
+   const check=!rule||["frame","command","bridge"].includes(rule)?"Проверяет ведущий":["survive","laser2","theft","eliminate"].includes(rule)?"Проверка в конце раунда":"Автоматический доклад";
+   const selected=options.find(p=>p.state===targets[rule]);
+   const warning=choices.reasons[rule]||(rule==="theft"&&selected&&!selected.hasBadge?"Именная ID-карта этого персонажа не найдена.":null);
+   return h("li",{key:index,className:"space-y-1 border-t border-slate-700 py-2"},
+    h("div",{className:"flex items-center justify-between gap-2"},h("span",null,(index+1)+". "+name+" · "+check),
+     h(N,{type:"button",size:"sm",variant:"ghost",disabled:busy,onClick:()=>remove(index),"aria-label":"Убрать цель "+(index+1)},"Убрать")),
+    warning&&h("p",{className:"text-amber-300"},warning),
     aimed.includes(rule)&&(rules.indexOf(rule)!==index?h("p",{role:"alert"},"Уберите повтор этой цели."):
      options.length?h("label",{className:"mt-1 block"},"Персонаж для задания «"+name+"»",
       h("select",{required:true,className:field+" w-full",disabled:busy,value:options.some(p=>p.state===targets[rule])?targets[rule]:"",
-       onChange:e=>setTargets({...targets,[rule]:e.target.value})},
-       h("option",{value:""},"Выберите персонажа"),options.map(p=>h("option",{value:p.state,key:p.state},p.name+" · "+p.profession)))):
-     h("p",{role:"alert"},"Для этой цели нужен ещё один живой персонаж.")))
+       onChange:e=>{setPrevious(null);setTargets({...targets,[rule]:e.target.value})}},
+       h("option",{value:""},"Выберите персонажа"),options.map(p=>h("option",{value:p.state,key:p.state},p.name+" · "+p.profession+(rule==="theft"&&!p.hasBadge?" · карта не найдена":""))))):
+     null))
   })),
   h(N,{size:"sm",type:"submit",disabled:busy||!valid},agent?"Назначить предателем":"Выдать задание"))
 }
